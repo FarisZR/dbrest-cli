@@ -58,6 +58,94 @@ brew install dbrest
 
 Run `dbrest help <command>` for full help. Each subcommand accepts `--param key=value` to pass through unsupported API query params.
 
+## Journeys Command
+
+The `journeys` command has several advanced options for finding connections:
+
+### Passenger Options
+
+Get accurate pricing based on your passenger type:
+
+- `--age <number>` - Specify traveler age for price calculation
+- `--loyalty-card <type>` - Apply discount card pricing:
+  - `bahncard-2nd-25` / `bahncard-1st-25` (BahnCard 25)
+  - `bahncard-2nd-50` / `bahncard-1st-50` (BahnCard 50)
+  - `bahncard-2nd-100` / `bahncard-1st-100` (BahnCard 100)
+  - `vorteilscard`, `halbtaxabo`, `halbtaxabo-railplus`
+  - `voordeelurenabo`, `voordeelurenabo-railplus`, `shcard`
+- `--first-class` - Search for first-class options
+- `--tickets` - Show ticket/price information
+
+### Deutschlandticket Options
+
+- `--deutschlandticket` - Calculate prices assuming Deutschlandticket is present
+- `--deutschlandticket-only` - Only show connections usable with Deutschlandticket
+
+### Filtering Options
+
+Filter connections by number of transfers:
+
+- `--direct` - Only show direct connections (no transfers)
+- `--transfers <number>` - Maximum number of transfers allowed
+
+Filter by transport type (exclude specific types):
+
+- `--no-national-express` - Exclude ICE trains
+- `--no-national` - Exclude IC/EC trains
+- `--no-regional-express` - Exclude RE/IR trains
+- `--no-regional` - Exclude RB trains
+- `--no-suburban` - Exclude S-Bahn
+- `--no-bus` - Exclude buses
+- `--no-ferry` - Exclude ferries
+- `--no-subway` - Exclude U-Bahn
+- `--no-tram` - Exclude trams
+- `--no-taxi` - Exclude group taxis
+
+### Examples
+
+```bash
+# Find journeys with price information
+dbrest journeys --from Berlin --to Hamburg --tickets
+
+# Find journeys with BahnCard 50 discount
+dbrest journeys --from Berlin --to München --tickets --loyalty-card bahncard-2nd-50
+
+# Find only direct connections
+dbrest journeys --from Berlin --to Hamburg --direct
+
+# Find journeys covered by Deutschlandticket
+dbrest journeys --from Berlin --to Hamburg --deutschlandticket-only
+
+# Find journeys excluding long-distance trains (ICE/IC)
+dbrest journeys --from Berlin --to Hamburg --no-national-express --no-national
+
+# Specify age for youth pricing
+dbrest journeys --from Berlin --to München --tickets --age 18
+```
+
+### Human-Readable Output
+
+The default output shows detailed journey information including:
+- Overall journey duration and number of transfers
+- Price information (when `--tickets` is enabled)
+- Each leg with train line, departure/arrival times, and platforms
+- Transfer durations between legs
+- Walking segments with distance
+
+Example output:
+```
+═══════════════════════════════════════════════════════════════════════════════
+Journey 1: Berlin Hbf → München Hbf
+───────────────────────────────────────────────────────────────────────────────
+  Departure: 08:00    Arrival: 12:00    Duration: 4h00m
+  Transfers: 0    Price: 79.99 EUR
+───────────────────────────────────────────────────────────────────────────────
+  🚆 ICE 905 (nationalExpress) → München Hbf
+     Dep: 08:00 from Berlin Hbf [Platform 4]
+     Arr: 12:00 at   München Hbf [Platform 23]
+═══════════════════════════════════════════════════════════════════════════════
+```
+
 ## Machine output contract
 
 - `--json` prints the raw API response JSON for all commands.
@@ -68,7 +156,7 @@ Stable `--plain` columns by command:
 
 - `locations`: `id`, `name`, `type`, `latitude`, `longitude`, `distance_m`
 - `departures`/`arrivals`: `time`, `line`, `direction`, `platform`, `delay`, `status`
-- `journeys`: `departure`, `origin`, `arrival`, `destination`, `transfers`
+- `journeys`: `departure`, `origin`, `arrival`, `destination`, `transfers`, `price`
 - `trip`: `line`, `stop`, `arrival`, `departure`, `platform`
 - `radar`: `line`, `direction`, `latitude`, `longitude`
 
