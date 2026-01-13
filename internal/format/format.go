@@ -202,7 +202,7 @@ func JourneysPlain(data []byte, withHeader bool) (string, error) {
 		departure := pickTime(first.Departure, first.PlannedDep)
 		arrival := pickTime(last.Arrival, last.PlannedArr)
 		price := formatPrice(journey.Price)
-		transfers := countTransfers(journey)
+		transfers := getTransferCount(journey)
 		b.WriteString(fmt.Sprintf("%s\t%s\t%s\t%s\t%d\t%s\n",
 			departure,
 			origin,
@@ -243,7 +243,7 @@ func JourneysHuman(data []byte) (string, error) {
 		b.WriteString(fmt.Sprintf("Journey %d: %s → %s\n", i+1, origin, destination))
 		b.WriteString("───────────────────────────────────────────────────────────────────────────────\n")
 		b.WriteString(fmt.Sprintf("  Departure: %s    Arrival: %s    Duration: %s\n", formatTimeShort(depTime), formatTimeShort(arrTime), duration))
-		transfers := countTransfers(journey)
+		transfers := getTransferCount(journey)
 		b.WriteString(fmt.Sprintf("  Transfers: %d", transfers))
 		if price != "-" {
 			b.WriteString(fmt.Sprintf("    Price: %s", price))
@@ -277,7 +277,8 @@ func JourneysHuman(data []byte) (string, error) {
 				}
 				direction := leg.Direction
 				if direction == "" {
-					direction = legDest
+					// Use destination as fallback when direction is not provided
+					direction = "towards " + legDest
 				}
 
 				b.WriteString(fmt.Sprintf("  🚆 %s%s → %s\n", lineName, lineProduct, direction))
@@ -507,13 +508,14 @@ func formatDelayInline(delay *int) string {
 	return fmt.Sprintf("(%+ds)", *delay)
 }
 
-// countTransfers calculates the number of transfers for a journey.
-// If the API provides a transfer count, use it. Otherwise, count non-walking legs minus 1.
-func countTransfers(journey Journey) int {
+// getTransferCount returns the number of transfers for a journey.
+// If the API provides a transfer count, it's used directly.
+// Otherwise, it's calculated as the number of non-walking legs minus 1.
+func getTransferCount(journey Journey) int {
 	if journey.Transfers != nil {
 		return *journey.Transfers
 	}
-	// Count non-walking legs
+	// Count non-walking legs when API doesn't provide transfers
 	count := 0
 	for _, leg := range journey.Legs {
 		if !leg.Walking {

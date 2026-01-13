@@ -471,19 +471,7 @@ func runJourneys(args []string, out io.Writer, errOut io.Writer, client api.Clie
 		deutschlandticket     bool
 		deutschlandticketOnly bool
 
-		// Transport type filters
-		nationalExpress bool
-		national        bool
-		regionalExpress bool
-		regional        bool
-		suburban        bool
-		bus             bool
-		ferry           bool
-		subway          bool
-		tram            bool
-		taxi            bool
-
-		// Filter disable flags (to set false)
+		// Transport type filters (to exclude specific types)
 		noNationalExpress bool
 		noNational        bool
 		noRegionalExpress bool
@@ -516,19 +504,7 @@ func runJourneys(args []string, out io.Writer, errOut io.Writer, client api.Clie
 	fs.BoolVar(&deutschlandticket, "deutschlandticket", false, "Calculate prices assuming Deutschlandticket is present")
 	fs.BoolVar(&deutschlandticketOnly, "deutschlandticket-only", false, "Only show connections usable with Deutschlandticket")
 
-	// Transport type filters (positive)
-	fs.BoolVar(&nationalExpress, "national-express", false, "Include ICE trains (use with --no-* flags)")
-	fs.BoolVar(&national, "national", false, "Include IC/EC trains (use with --no-* flags)")
-	fs.BoolVar(&regionalExpress, "regional-express", false, "Include RE/IR trains (use with --no-* flags)")
-	fs.BoolVar(&regional, "regional", false, "Include RB trains (use with --no-* flags)")
-	fs.BoolVar(&suburban, "suburban", false, "Include S-Bahn (use with --no-* flags)")
-	fs.BoolVar(&bus, "bus", false, "Include buses (use with --no-* flags)")
-	fs.BoolVar(&ferry, "ferry", false, "Include ferries (use with --no-* flags)")
-	fs.BoolVar(&subway, "subway", false, "Include U-Bahn (use with --no-* flags)")
-	fs.BoolVar(&tram, "tram", false, "Include trams (use with --no-* flags)")
-	fs.BoolVar(&taxi, "taxi", false, "Include taxis (use with --no-* flags)")
-
-	// Transport type filters (negative - to exclude)
+	// Transport type filters (to exclude specific types)
 	fs.BoolVar(&noNationalExpress, "no-national-express", false, "Exclude ICE trains")
 	fs.BoolVar(&noNational, "no-national", false, "Exclude IC/EC trains")
 	fs.BoolVar(&noRegionalExpress, "no-regional-express", false, "Exclude RE/IR trains")
@@ -607,56 +583,36 @@ func runJourneys(args []string, out io.Writer, errOut io.Writer, client api.Clie
 		values.Set("deutschlandTicketConnectionsOnly", "true")
 	}
 
-	// Transport type filters - only set if explicitly specified
+	// Transport type filters - exclude specific types
 	if noNationalExpress {
 		values.Set("nationalExpress", "false")
-	} else if nationalExpress {
-		values.Set("nationalExpress", "true")
 	}
 	if noNational {
 		values.Set("national", "false")
-	} else if national {
-		values.Set("national", "true")
 	}
 	if noRegionalExpress {
 		values.Set("regionalExpress", "false")
-	} else if regionalExpress {
-		values.Set("regionalExpress", "true")
 	}
 	if noRegional {
 		values.Set("regional", "false")
-	} else if regional {
-		values.Set("regional", "true")
 	}
 	if noSuburban {
 		values.Set("suburban", "false")
-	} else if suburban {
-		values.Set("suburban", "true")
 	}
 	if noBus {
 		values.Set("bus", "false")
-	} else if bus {
-		values.Set("bus", "true")
 	}
 	if noFerry {
 		values.Set("ferry", "false")
-	} else if ferry {
-		values.Set("ferry", "true")
 	}
 	if noSubway {
 		values.Set("subway", "false")
-	} else if subway {
-		values.Set("subway", "true")
 	}
 	if noTram {
 		values.Set("tram", "false")
-	} else if tram {
-		values.Set("tram", "true")
 	}
 	if noTaxi {
 		values.Set("taxi", "false")
-	} else if taxi {
-		values.Set("taxi", "true")
 	}
 
 	if err := addParams(values, params); err != nil {
