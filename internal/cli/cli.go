@@ -224,6 +224,25 @@ func (f *floatFlag) Set(value string) error {
 	return nil
 }
 
+type intFlag struct {
+	value int
+	set   bool
+}
+
+func (f *intFlag) String() string {
+	return strconv.Itoa(f.value)
+}
+
+func (f *intFlag) Set(value string) error {
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return err
+	}
+	f.value = parsed
+	f.set = true
+	return nil
+}
+
 func addParams(values url.Values, params []string) error {
 	for _, item := range params {
 		parts := strings.SplitN(item, "=", 2)
@@ -439,9 +458,42 @@ func runJourneys(args []string, out io.Writer, errOut io.Writer, client api.Clie
 		departure string
 		arrival   string
 		results   int
-		transfers int
+		transfers intFlag
+		direct    bool
 		params    paramList
 		helpFlag  bool
+
+		// Passenger options
+		age                   intFlag
+		loyaltyCard           string
+		firstClass            bool
+		tickets               bool
+		deutschlandticket     bool
+		deutschlandticketOnly bool
+
+		// Transport type filters
+		nationalExpress bool
+		national        bool
+		regionalExpress bool
+		regional        bool
+		suburban        bool
+		bus             bool
+		ferry           bool
+		subway          bool
+		tram            bool
+		taxi            bool
+
+		// Filter disable flags (to set false)
+		noNationalExpress bool
+		noNational        bool
+		noRegionalExpress bool
+		noRegional        bool
+		noSuburban        bool
+		noBus             bool
+		noFerry           bool
+		noSubway          bool
+		noTram            bool
+		noTaxi            bool
 	)
 
 	fs.StringVar(&from, "from", "", "Origin station/location id or name")
@@ -450,10 +502,43 @@ func runJourneys(args []string, out io.Writer, errOut io.Writer, client api.Clie
 	fs.StringVar(&departure, "departure", "", "Departure time (ISO 8601)")
 	fs.StringVar(&arrival, "arrival", "", "Arrival time (ISO 8601)")
 	fs.IntVar(&results, "results", 0, "Maximum number of results")
-	fs.IntVar(&transfers, "transfers", 0, "Maximum number of transfers")
+	fs.Var(&transfers, "transfers", "Maximum number of transfers")
+	fs.BoolVar(&direct, "direct", false, "Only show direct connections (no transfers)")
 	fs.Var(&params, "param", "Extra query param key=value (repeatable)")
 	fs.BoolVar(&helpFlag, "help", false, "Show help")
 	fs.BoolVar(&helpFlag, "h", false, "Show help (shorthand)")
+
+	// Passenger options
+	fs.Var(&age, "age", "Age of traveler (for price calculation)")
+	fs.StringVar(&loyaltyCard, "loyalty-card", "", "Loyalty card type (e.g., bahncard-25-2, bahncard-50-1)")
+	fs.BoolVar(&firstClass, "first-class", false, "Search for first-class options")
+	fs.BoolVar(&tickets, "tickets", false, "Return ticket/price information")
+	fs.BoolVar(&deutschlandticket, "deutschlandticket", false, "Calculate prices assuming Deutschlandticket is present")
+	fs.BoolVar(&deutschlandticketOnly, "deutschlandticket-only", false, "Only show connections usable with Deutschlandticket")
+
+	// Transport type filters (positive)
+	fs.BoolVar(&nationalExpress, "national-express", false, "Include ICE trains (use with --no-* flags)")
+	fs.BoolVar(&national, "national", false, "Include IC/EC trains (use with --no-* flags)")
+	fs.BoolVar(&regionalExpress, "regional-express", false, "Include RE/IR trains (use with --no-* flags)")
+	fs.BoolVar(&regional, "regional", false, "Include RB trains (use with --no-* flags)")
+	fs.BoolVar(&suburban, "suburban", false, "Include S-Bahn (use with --no-* flags)")
+	fs.BoolVar(&bus, "bus", false, "Include buses (use with --no-* flags)")
+	fs.BoolVar(&ferry, "ferry", false, "Include ferries (use with --no-* flags)")
+	fs.BoolVar(&subway, "subway", false, "Include U-Bahn (use with --no-* flags)")
+	fs.BoolVar(&tram, "tram", false, "Include trams (use with --no-* flags)")
+	fs.BoolVar(&taxi, "taxi", false, "Include taxis (use with --no-* flags)")
+
+	// Transport type filters (negative - to exclude)
+	fs.BoolVar(&noNationalExpress, "no-national-express", false, "Exclude ICE trains")
+	fs.BoolVar(&noNational, "no-national", false, "Exclude IC/EC trains")
+	fs.BoolVar(&noRegionalExpress, "no-regional-express", false, "Exclude RE/IR trains")
+	fs.BoolVar(&noRegional, "no-regional", false, "Exclude RB trains")
+	fs.BoolVar(&noSuburban, "no-suburban", false, "Exclude S-Bahn")
+	fs.BoolVar(&noBus, "no-bus", false, "Exclude buses")
+	fs.BoolVar(&noFerry, "no-ferry", false, "Exclude ferries")
+	fs.BoolVar(&noSubway, "no-subway", false, "Exclude U-Bahn")
+	fs.BoolVar(&noTram, "no-tram", false, "Exclude trams")
+	fs.BoolVar(&noTaxi, "no-taxi", false, "Exclude taxis")
 
 	fs.Usage = func() {
 		printJourneysUsage(errOut)
@@ -476,6 +561,10 @@ func runJourneys(args []string, out io.Writer, errOut io.Writer, client api.Clie
 		_, _ = fmt.Fprintln(errOut, "--departure and --arrival are mutually exclusive")
 		return exitUsage
 	}
+	if direct && transfers.set {
+		_, _ = fmt.Fprintln(errOut, "--direct and --transfers are mutually exclusive")
+		return exitUsage
+	}
 
 	values := url.Values{}
 	values.Set("from", from)
@@ -492,15 +581,90 @@ func runJourneys(args []string, out io.Writer, errOut io.Writer, client api.Clie
 	if results > 0 {
 		values.Set("results", strconv.Itoa(results))
 	}
-	if transfers > 0 {
-		values.Set("transfers", strconv.Itoa(transfers))
+	if direct {
+		values.Set("transfers", "0")
+	} else if transfers.set {
+		values.Set("transfers", strconv.Itoa(transfers.value))
 	}
+
+	// Passenger options
+	if age.set {
+		values.Set("age", strconv.Itoa(age.value))
+	}
+	if loyaltyCard != "" {
+		values.Set("loyaltyCard", loyaltyCard)
+	}
+	if firstClass {
+		values.Set("firstClass", "true")
+	}
+	if tickets {
+		values.Set("tickets", "true")
+	}
+	if deutschlandticket {
+		values.Set("deutschlandTicketDiscount", "true")
+	}
+	if deutschlandticketOnly {
+		values.Set("deutschlandTicketConnectionsOnly", "true")
+	}
+
+	// Transport type filters - only set if explicitly specified
+	if noNationalExpress {
+		values.Set("nationalExpress", "false")
+	} else if nationalExpress {
+		values.Set("nationalExpress", "true")
+	}
+	if noNational {
+		values.Set("national", "false")
+	} else if national {
+		values.Set("national", "true")
+	}
+	if noRegionalExpress {
+		values.Set("regionalExpress", "false")
+	} else if regionalExpress {
+		values.Set("regionalExpress", "true")
+	}
+	if noRegional {
+		values.Set("regional", "false")
+	} else if regional {
+		values.Set("regional", "true")
+	}
+	if noSuburban {
+		values.Set("suburban", "false")
+	} else if suburban {
+		values.Set("suburban", "true")
+	}
+	if noBus {
+		values.Set("bus", "false")
+	} else if bus {
+		values.Set("bus", "true")
+	}
+	if noFerry {
+		values.Set("ferry", "false")
+	} else if ferry {
+		values.Set("ferry", "true")
+	}
+	if noSubway {
+		values.Set("subway", "false")
+	} else if subway {
+		values.Set("subway", "true")
+	}
+	if noTram {
+		values.Set("tram", "false")
+	} else if tram {
+		values.Set("tram", "true")
+	}
+	if noTaxi {
+		values.Set("taxi", "false")
+	} else if taxi {
+		values.Set("taxi", "true")
+	}
+
 	if err := addParams(values, params); err != nil {
 		_, _ = fmt.Fprintln(errOut, err)
 		return exitUsage
 	}
 
-	return runRequestWithFormatter(out, errOut, client, "/journeys", values, mode, verbose, format.JourneysPlain)
+	return runJourneysRequest(out, errOut, client, "/journeys", values, mode, verbose)
 }
 
 func runTrip(args []string, out io.Writer, errOut io.Writer, client api.Clienter, mode OutputMode, verbose bool) int {
@@ -698,6 +862,38 @@ func runRequestRaw(out io.Writer, errOut io.Writer, client api.Clienter, path st
 	return exitOK
 }
 
+func runJourneysRequest(out io.Writer, errOut io.Writer, client api.Clienter, path string, values url.Values, mode OutputMode, verbose bool) int {
+	data, err := fetch(errOut, client, path, values, verbose)
+	if err != nil {
+		return exitError
+	}
+	if mode == OutputJSON {
+		writeJSON(out, data)
+		return exitOK
+	}
+	if mode == OutputPlain {
+		formatted, err := format.JourneysPlain(data, false)
+		if err != nil {
+			_, _ = fmt.Fprintf(errOut, "formatting error: %v\n", err)
+			return exitError
+		}
+		if formatted != "" {
+			_, _ = fmt.Fprint(out, formatted)
+		}
+		return exitOK
+	}
+	// Human-readable output with detailed leg info
+	formatted, err := format.JourneysHuman(data)
+	if err != nil {
+		_, _ = fmt.Fprintf(errOut, "formatting error: %v\n", err)
+		return exitError
+	}
+	if formatted != "" {
+		_, _ = fmt.Fprint(out, formatted)
+	}
+	return exitOK
+}
+
 func fetch(errOut io.Writer, client api.Clienter, path string, values url.Values, verbose bool) ([]byte, error) {
 	if verbose {
 		if urlStr, err := client.URL(path, values); err == nil {
@@ -835,18 +1031,52 @@ func printJourneysUsage(out io.Writer) {
   dbrest journeys --from <id|name> --to <id|name> [flags]
 
 FLAGS:
-  --from         Origin station/location id or name (required)
-  --to           Destination station/location id or name (required)
-  --via          Via station/location id or name
-  --departure    Departure time (ISO 8601)
-  --arrival      Arrival time (ISO 8601)
-  --results      Maximum number of results
-  --transfers    Maximum number of transfers
-  --param        Extra query param key=value (repeatable)
-  -h, --help     Show help
+  --from                  Origin station/location id or name (required)
+  --to                    Destination station/location id or name (required)
+  --via                   Via station/location id or name
+  --departure             Departure time (ISO 8601)
+  --arrival               Arrival time (ISO 8601)
+  --results               Maximum number of results
+  --transfers             Maximum number of transfers
+  --direct                Only show direct connections (no transfers)
+  --param                 Extra query param key=value (repeatable)
+  -h, --help              Show help
 
-EXAMPLE:
-  dbrest journeys --from Berlin --to Hamburg --results 3`)
+PASSENGER OPTIONS:
+  --age                   Age of traveler (for accurate price calculation)
+  --loyalty-card          Loyalty card type for discounts:
+                          bahncard-2nd-25 (BahnCard 25, 2nd class)
+                          bahncard-1st-25 (BahnCard 25, 1st class)
+                          bahncard-2nd-50 (BahnCard 50, 2nd class)
+                          bahncard-1st-50 (BahnCard 50, 1st class)
+                          bahncard-2nd-100 (BahnCard 100, 2nd class)
+                          bahncard-1st-100 (BahnCard 100, 1st class)
+                          vorteilscard, halbtaxabo, halbtaxabo-railplus
+                          voordeelurenabo, voordeelurenabo-railplus, shcard
+  --first-class           Search for first-class options
+  --tickets               Return ticket/price information
+  --deutschlandticket     Calculate prices assuming Deutschlandticket is present
+  --deutschlandticket-only Only show connections usable with Deutschlandticket
+
+TRANSPORT FILTERS (exclude specific types):
+  --no-national-express   Exclude ICE trains
+  --no-national           Exclude IC/EC trains
+  --no-regional-express   Exclude RE/IR trains
+  --no-regional           Exclude RB trains
+  --no-suburban           Exclude S-Bahn
+  --no-bus                Exclude buses
+  --no-ferry              Exclude ferries
+  --no-subway             Exclude U-Bahn
+  --no-tram               Exclude trams
+  --no-taxi               Exclude group taxis
+
+EXAMPLES:
+  dbrest journeys --from Berlin --to Hamburg --results 3
+  dbrest journeys --from Berlin --to München --tickets --age 25
+  dbrest journeys --from Berlin --to Hamburg --loyalty-card bahncard-2nd-50
+  dbrest journeys --from Berlin --to Hamburg --direct
+  dbrest journeys --from Berlin --to Hamburg --deutschlandticket-only
+  dbrest journeys --from Berlin --to Hamburg --no-bus --no-tram`)
 }
 
 func printTripUsage(out io.Writer) {
